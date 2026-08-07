@@ -1,0 +1,40 @@
+# OIDC configuration, deliberately isolated in a profile.
+#
+# Run with:  ./mvnw spring-boot:run -Dspring-boot.run.profiles=oidc
+#
+# Nothing in src/main/java changes between the default profile and this one.
+# Activating this file is what creates the ClientRegistrationRepository and
+# JwtDecoder beans, and their presence is what switches the OIDC paths on. That
+# is the "config flip, not a code change" property, made literal.
+#
+# It also has to live here rather than in application.yml: a populated issuer-uri
+# is fetched eagerly at startup, so a placeholder value in the default profile
+# would stop the application booting whenever Keycloak is not running.
+spring:
+  security:
+    oauth2:
+      # --- Browser login: this app acts as an OAuth2 *client* (phase 5) ---
+      client:
+        registration:
+          keycloak:
+            client-id: issue-service
+            # Confidential client. Real deployments pull this from a secrets
+            # manager; it is inline here only because the realm is a throwaway.
+            client-secret: ${KEYCLOAK_CLIENT_SECRET:dev-only-secret-not-for-production}
+            authorization-grant-type: authorization_code
+            scope: openid,profile,email
+        provider:
+          keycloak:
+            issuer-uri: http://localhost:8081/realms/oidc-demo
+            # Without this the principal name is the opaque UUID in `sub`, and
+            # the allow-list would have to contain UUIDs instead of usernames.
+            user-name-attribute: preferred_username
+
+      # --- API access: this app acts as a *resource server* (phase 4) ---
+      resourceserver:
+        jwt:
+          issuer-uri: http://localhost:8081/realms/oidc-demo
+
+logging:
+  level:
+    org.springframework.security.oauth2: INFO

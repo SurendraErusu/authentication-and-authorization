@@ -1,0 +1,27 @@
+# Keycloak as the Identity Provider.
+#
+# start-dev keeps an in-memory database, so the realm is rebuilt from
+# realm-export.json on every boot. That is deliberate: the realm is a committed
+# artefact, not something you click together and hope to remember. `docker compose
+# down` followed by `up` gives every reader the identical IdP.
+#
+# Port 8081 because the application owns 8080.
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.4
+    container_name: oidc-deep-dive-keycloak
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_HTTP_PORT: "8081"
+      # The issuer in every token must match what the application validates.
+      # Mismatch here is the single most common "invalid_token" cause.
+      KC_HOSTNAME: http://localhost:8081
+      KC_HOSTNAME_STRICT: "false"
+      KC_HEALTH_ENABLED: "true"
+    ports:
+      - "8081:8081"
+      - "9000:9000"   # management port: /health/ready
+    volumes:
+      - ./keycloak/realm-export.json:/opt/keycloak/data/import/realm-export.json:ro

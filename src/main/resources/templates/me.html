@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+	<meta charset="utf-8">
+	<title>Signed in — OIDC deep dive</title>
+	<style>
+		:root { color-scheme: light dark; }
+		body { font: 15px/1.6 ui-sans-serif, system-ui, sans-serif; max-width: 46rem; margin: 3rem auto; padding: 0 1.25rem; }
+		h1 { font-size: 1.4rem; margin-bottom: .25rem; }
+		p.sub { color: color-mix(in srgb, currentColor 60%, transparent); margin-top: 0; }
+		table { border-collapse: collapse; width: 100%; margin: 1.5rem 0; }
+		th, td { text-align: left; padding: .5rem .6rem; border-bottom: 1px solid color-mix(in srgb, currentColor 15%, transparent); vertical-align: top; }
+		th { width: 12rem; font-weight: 600; }
+		code { font-family: ui-monospace, monospace; font-size: .92em; }
+		.yes { color: #15803d; font-weight: 600; }
+		.no { color: #b91c1c; font-weight: 600; }
+		.note { border-left: 3px solid color-mix(in srgb, currentColor 25%, transparent); padding: .1rem 0 .1rem .9rem; margin: 1.5rem 0; }
+	</style>
+</head>
+<body>
+	<h1>Signed in through Keycloak</h1>
+	<p class="sub">Authorization Code flow with PKCE. The tokens stayed on the server; your browser holds only a session cookie.</p>
+
+	<table>
+		<tr><th>Principal name</th><td><code th:text="${name}">—</code></td></tr>
+		<tr><th>Authentication type</th><td><code th:text="${authenticationType}">—</code></td></tr>
+		<tr><th>Email</th><td><code th:text="${email} ?: '—'">—</code></td></tr>
+		<tr><th>Subject (<code>sub</code>)</th><td><code th:text="${subject} ?: '—'">—</code></td></tr>
+		<tr><th>Issuer</th><td><code th:text="${issuer} ?: '—'">—</code></td></tr>
+		<tr><th><code>roles</code> claim</th><td><code th:text="${roles} ?: 'claim absent'">—</code></td></tr>
+		<tr><th>Granted authorities</th><td><code th:text="${authorities}">—</code></td></tr>
+		<tr>
+			<th>Allow-listed?</th>
+			<td>
+				<span th:if="${authorized}" class="yes">yes — may write</span>
+				<span th:unless="${authorized}" class="no">no — writes return 403</span>
+			</td>
+		</tr>
+	</table>
+
+	<div class="note">
+		<p>Compare this against <code>/api/v1/whoami</code> called with HTTP Basic or a bearer token.
+		The <em>authentication type</em> differs every time; the <em>authorities</em> and the
+		<em>allow-listed</em> verdict do not. One authorization rule, three ways in.</p>
+	</div>
+
+	<form th:action="@{/logout}" method="post">
+		<button type="submit">Log out</button>
+	</form>
+</body>
+</html>

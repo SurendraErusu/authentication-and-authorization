@@ -3,6 +3,7 @@ package com.surendra.oidc.web;
 import com.surendra.oidc.config.ApiSecurityConfig;
 import com.surendra.oidc.config.AppProperties;
 import com.surendra.oidc.domain.IssueStore;
+import com.surendra.oidc.security.ApiAccessDeniedHandler;
 import com.surendra.oidc.security.AppAuthorizationManager;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -36,7 +37,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * explicitly because slices do not pick up arbitrary {@code @Configuration}.
  */
 @WebMvcTest(IssueController.class)
-@Import({ ApiSecurityConfig.class, AppAuthorizationManager.class, IssueStore.class })
+@Import({ ApiSecurityConfig.class, AppAuthorizationManager.class, IssueStore.class, ApiAccessDeniedHandler.class })
 @EnableConfigurationProperties(AppProperties.class)
 @TestPropertySource(properties = {
 		"app.authz.allowed-users=triage-bot",

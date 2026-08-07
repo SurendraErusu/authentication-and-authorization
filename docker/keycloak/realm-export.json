@@ -1,0 +1,93 @@
+{
+  "realm": "oidc-demo",
+  "enabled": true,
+  "displayName": "OIDC Deep Dive",
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "loginTheme": "keycloak",
+  "accessTokenLifespan": 900,
+
+  "roles": {
+    "realm": [
+      {
+        "name": "maintainer",
+        "description": "May create and delete issues. Mirrors the LDAP group of the same name."
+      },
+      {
+        "name": "reporter",
+        "description": "Deliberately NOT allow-listed, so a fully authenticated user still gets 403."
+      }
+    ]
+  },
+
+  "users": [
+    {
+      "username": "alice",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "alice@example.com",
+      "firstName": "Alice",
+      "lastName": "Anderson",
+      "credentials": [{ "type": "password", "value": "password", "temporary": false }],
+      "realmRoles": ["maintainer"]
+    },
+    {
+      "username": "bob",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "bob@example.com",
+      "firstName": "Bob",
+      "lastName": "Brown",
+      "credentials": [{ "type": "password", "value": "password", "temporary": false }],
+      "realmRoles": ["reporter"]
+    },
+    {
+      "username": "triage-bot",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "triage-bot@example.com",
+      "firstName": "Triage",
+      "lastName": "Bot",
+      "credentials": [{ "type": "password", "value": "password", "temporary": false }],
+      "realmRoles": [],
+      "requiredActions": []
+    }
+  ],
+
+  "clients": [
+    {
+      "clientId": "issue-service",
+      "name": "Issue Service",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "dev-only-secret-not-for-production",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": false,
+      "implicitFlowEnabled": false,
+      "redirectUris": ["http://localhost:8080/login/oauth2/code/keycloak"],
+      "webOrigins": ["http://localhost:8080"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:8080/ui/me"
+      },
+      "protocolMappers": [
+        {
+          "name": "realm roles as flat roles claim",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "roles",
+            "jsonType.label": "String",
+            "multivalued": "true",
+            "access.token.claim": "true",
+            "id.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ]
+}
