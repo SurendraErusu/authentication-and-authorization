@@ -1,0 +1,58 @@
+dn: dc=example,dc=com
+objectClass: top
+objectClass: domain
+dc: example
+
+dn: ou=people,dc=example,dc=com
+objectClass: top
+objectClass: organizationalUnit
+ou: people
+
+dn: ou=groups,dc=example,dc=com
+objectClass: top
+objectClass: organizationalUnit
+ou: groups
+
+# alice — authenticates AND is in the maintainer group. Expect writes to succeed.
+dn: uid=alice,ou=people,dc=example,dc=com
+objectClass: top
+objectClass: person
+objectClass: organizationalPerson
+objectClass: inetOrgPerson
+cn: Alice Anderson
+sn: Anderson
+uid: alice
+mail: alice@example.com
+userPassword: password
+
+# bob — authenticates fine but belongs to no group. Expect 403, NOT 401.
+# This user exists solely to make the authn/authz distinction observable.
+dn: uid=bob,ou=people,dc=example,dc=com
+objectClass: top
+objectClass: person
+objectClass: organizationalPerson
+objectClass: inetOrgPerson
+cn: Bob Brown
+sn: Brown
+uid: bob
+mail: bob@example.com
+userPassword: password
+
+# triage-bot — a service account in no group, allow-listed by NAME instead.
+dn: uid=triage-bot,ou=people,dc=example,dc=com
+objectClass: top
+objectClass: person
+objectClass: organizationalPerson
+objectClass: inetOrgPerson
+cn: Triage Bot
+sn: Bot
+uid: triage-bot
+userPassword: password
+
+# groupOfUniqueNames + uniqueMember matches DefaultLdapAuthoritiesPopulator's
+# group search filter. Becomes the authority ROLE_maintainer.
+dn: cn=maintainer,ou=groups,dc=example,dc=com
+objectClass: top
+objectClass: groupOfUniqueNames
+cn: maintainer
+uniqueMember: uid=alice,ou=people,dc=example,dc=com

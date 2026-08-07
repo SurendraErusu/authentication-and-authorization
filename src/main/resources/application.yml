@@ -1,0 +1,46 @@
+spring:
+  application:
+    name: oidc-deep-dive
+
+  # Embedded in-memory directory. In production this block is replaced by
+  # spring.ldap.urls/base pointing at real Active Directory — no code changes.
+  ldap:
+    # Gotcha: EmbeddedLdapAutoConfiguration sets spring.ldap.urls for you, but it
+    # does NOT set spring.ldap.base. Leave this out and the ContextSource has an
+    # empty base, so the userDnPatterns below resolve to "uid=alice,ou=people"
+    # with no dc=example,dc=com suffix — every bind fails with a bare 401 and
+    # nothing is logged at default level.
+    base: dc=example,dc=com
+    embedded:
+      base-dn: dc=example,dc=com
+      ldif: classpath:ldap/users.ldif
+      port: 8389
+
+# ---------------------------------------------------------------------------
+# NOTE: there is deliberately NO spring.security.oauth2.* block here.
+#
+# The oauth2-client and oauth2-resource-server starters are already on the
+# classpath, and the app still boots fine — a starter alone is inert. What is
+# NOT inert is a populated issuer-uri: Spring eagerly fetches
+# <issuer>/.well-known/openid-configuration at startup to build the
+# ClientRegistrationRepository and JwtDecoder. A blank or placeholder value
+# there means the application does not start at all.
+#
+# So OIDC config lives only in application-oidc.yml (phase 4), activated with
+# --spring.profiles.active=oidc. That is what makes "enabling OIDC is a config
+# flip, not a code change" literally true rather than aspirational.
+# ---------------------------------------------------------------------------
+
+app:
+  authz:
+    # Service accounts, matched on principal name.
+    allowed-users:
+      - triage-bot
+    # Groups/roles. Phase 2 fills these from LDAP; phase 4 will fill the exact
+    # same authority string from an OIDC roles claim.
+    allowed-authorities:
+      - ROLE_maintainer
+
+logging:
+  level:
+    org.springframework.security: INFO
