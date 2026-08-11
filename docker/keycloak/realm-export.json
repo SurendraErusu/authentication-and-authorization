@@ -70,7 +70,7 @@
       "webOrigins": ["http://localhost:8080"],
       "attributes": {
         "pkce.code.challenge.method": "S256",
-        "post.logout.redirect.uris": "http://localhost:8080/ui/me"
+        "post.logout.redirect.uris": "http://localhost:8080/ui/logged-out##http://localhost:8080/ui/me"
       },
       "protocolMappers": [
         {

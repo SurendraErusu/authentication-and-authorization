@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+	<meta charset="utf-8">
+	<title>Signed out — OIDC deep dive</title>
+	<style>
+		:root { color-scheme: light dark; }
+		body { font: 15px/1.6 ui-sans-serif, system-ui, sans-serif; max-width: 46rem; margin: 3rem auto; padding: 0 1.25rem; }
+		h1 { font-size: 1.4rem; margin-bottom: .25rem; }
+		p.sub { color: color-mix(in srgb, currentColor 60%, transparent); margin-top: 0; }
+		code { font-family: ui-monospace, monospace; font-size: .92em; }
+		.note { border-left: 3px solid color-mix(in srgb, currentColor 25%, transparent); padding: .1rem 0 .1rem .9rem; margin: 1.5rem 0; }
+		a.button { display: inline-block; margin-top: .5rem; }
+	</style>
+</head>
+<body>
+	<h1>Signed out of both sessions</h1>
+	<p class="sub">The application session ended here, and Keycloak ended its own SSO session too.</p>
+
+	<div class="note">
+		<p>Single sign-on creates <strong>two</strong> sessions, not one. Ending only the
+		application's session leaves the IdP's cookie alive, so the next protected page
+		silently signs you straight back in — which looks exactly like a logout button
+		that does nothing.</p>
+		<p>This page was reached through the provider's <code>end_session_endpoint</code>,
+		so both sessions are genuinely gone. Signing in again will ask for the password.</p>
+	</div>
+
+	<p><a class="button" th:href="@{/ui/me}">Sign in again</a> · <a th:href="@{/console}">back to the test console</a></p>
+</body>
+</html>

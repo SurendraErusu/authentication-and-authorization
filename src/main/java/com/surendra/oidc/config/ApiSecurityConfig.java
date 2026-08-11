@@ -59,6 +59,11 @@ public class ApiSecurityConfig {
 			.csrf((csrf) -> csrf.disable())
 			.sessionManagement((session) -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 			.authorizeHttpRequests((requests) -> requests
+				// The diagnostic console. A public page that owns no privileged
+				// operation: it only issues ordinary API calls from the browser.
+				// Reached here only when the oidc profile is off, since the browser
+				// chain claims it otherwise.
+				.requestMatchers("/console", "/console/**").permitAll()
 				.requestMatchers(HttpMethod.GET, "/api/v1/issues/**").permitAll()
 				.requestMatchers(HttpMethod.GET, "/api/v1/whoami").authenticated()
 				.requestMatchers("/api/v1/issues/**").access(authorizationManager)

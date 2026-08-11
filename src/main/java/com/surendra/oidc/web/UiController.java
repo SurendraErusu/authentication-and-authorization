@@ -49,4 +49,16 @@ public class UiController {
 		}
 		return "me";
 	}
+
+	/**
+	 * Where Keycloak sends the browser back to once it has ended its own session.
+	 * <p>
+	 * Deliberately public. If this page required authentication the logout would
+	 * still have worked, but the redirect would immediately start a fresh login —
+	 * which is indistinguishable, from the outside, from a logout that did nothing.
+	 */
+	@GetMapping("/ui/logged-out")
+	public String loggedOut() {
+		return "logged-out";
+	}
 }

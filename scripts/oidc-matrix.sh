@@ -44,11 +44,11 @@ row() { # username description
 	printf '  %-42s %-8s %-8s %s\n' "$desc" "$basic" "$bearer" "$mark"
 }
 
-printf '\n  %-42s %-8s %-8s %s\n' "IDENTITY" "BASIC" "BEARER" ""
-printf '  %-42s %-8s %-8s %s\n' "------------------------------------------" "-----" "------" "-----"
-row alice       "alice — LDAP group / realm role"
-row bob         "bob — authenticates, not allow-listed"
-row triage-bot "triage-bot — allow-listed by name"
+printf '\n  %-42s %-8s %-8s %s\n' "IDENTITY" "BASIC" "BEARER" "VERDICT"
+printf '  %-42s %-8s %-8s\n' "------------------------------------------" "--------" "--------"
+row alice       "alice - LDAP group / realm role"
+row bob         "bob - authenticates, not allow-listed"
+row triage-bot  "triage-bot - allow-listed by name"
 
 echo
 echo "  Authentication mechanism, as the server sees it:"

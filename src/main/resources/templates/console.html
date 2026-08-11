@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Test console — OIDC deep dive</title>
+	<meta name="_csrf" th:content="${_csrf != null} ? ${_csrf.token} : ''" content="">
+	<meta name="_csrf_header" th:content="${_csrf != null} ? ${_csrf.headerName} : ''" content="">
+	<style>
+		:root {
+			color-scheme: light dark;
+			--line: color-mix(in srgb, currentColor 16%, transparent);
+			--muted: color-mix(in srgb, currentColor 60%, transparent);
+			--panel: color-mix(in srgb, currentColor 4%, transparent);
+			--ok: #15803d; --warn: #b45309; --bad: #b91c1c; --info: #1d4ed8;
+		}
+		@media (prefers-color-scheme: dark) {
+			:root { --ok: #4ade80; --warn: #fbbf24; --bad: #f87171; --info: #93c5fd; }
+		}
+		* { box-sizing: border-box; }
+		body { font: 15px/1.55 ui-sans-serif, system-ui, sans-serif; max-width: 60rem;
+			margin: 2rem auto; padding: 0 1.25rem; }
+		h1 { font-size: 1.35rem; margin: 0 0 .2rem; }
+		h2 { font-size: .8rem; text-transform: uppercase; letter-spacing: .07em;
+			color: var(--muted); margin: 0 0 .7rem; }
+		p.sub { color: var(--muted); margin: 0 0 1.25rem; }
+		code, pre { font-family: ui-monospace, SFMono-Regular, monospace; font-size: .88em; }
+		pre { margin: 0; white-space: pre-wrap; word-break: break-word; }
+		.grid { display: grid; gap: 1rem; grid-template-columns: 1fr 1fr; }
+		@media (max-width: 45rem) { .grid { grid-template-columns: 1fr; } }
+		.panel { border: 1px solid var(--line); border-radius: 10px; padding: 1rem 1.1rem;
+			margin-bottom: 1rem; background: var(--panel); }
+		label.opt { display: block; padding: .3rem 0; cursor: pointer; }
+		label.opt input { margin-right: .5rem; }
+		label.opt .tag { color: var(--muted); font-size: .86em; }
+		label.opt.disabled { opacity: .45; cursor: not-allowed; }
+		input[type=text], input[type=password] { font: inherit; padding: .3rem .5rem;
+			border: 1px solid var(--line); border-radius: 6px; background: transparent;
+			color: inherit; width: 11rem; }
+		button { font: inherit; padding: .45rem .8rem; border: 1px solid var(--line);
+			border-radius: 7px; background: transparent; color: inherit; cursor: pointer; }
+		button:hover:not(:disabled) { background: color-mix(in srgb, currentColor 10%, transparent); }
+		button:disabled { opacity: .4; cursor: not-allowed; }
+		button.primary { border-color: currentColor; font-weight: 600; }
+		.row { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+		.status { display: inline-block; font-weight: 700; font-size: 1.5rem;
+			padding: .1rem .55rem; border-radius: 8px; border: 2px solid currentColor; }
+		.s2 { color: var(--ok); } .s4 { color: var(--warn); } .s403 { color: var(--bad); }
+		.s5, .sx { color: var(--muted); }
+		.verdict { margin: .7rem 0 0; }
+		table { border-collapse: collapse; width: 100%; margin-top: .6rem; }
+		th, td { text-align: left; padding: .4rem .55rem; border-bottom: 1px solid var(--line); }
+		th { font-size: .78rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+		td.code { font-family: ui-monospace, monospace; font-weight: 700; }
+		.match { color: var(--ok); font-weight: 600; }
+		.differ { color: var(--bad); font-weight: 700; }
+		.hdr { border-left: 3px solid var(--line); padding-left: .8rem; margin: .8rem 0;
+			color: var(--muted); }
+		.warnbox { border: 1px solid var(--warn); border-left-width: 4px; border-radius: 8px;
+			padding: .6rem .85rem; margin: .8rem 0; }
+		.warnbox b { color: var(--warn); }
+		.hdr b { color: inherit; }
+		.badge { display: inline-block; font-size: .75rem; padding: .1rem .5rem; border-radius: 20px;
+			border: 1px solid var(--line); color: var(--muted); vertical-align: middle; }
+		.note { font-size: .88em; color: var(--muted); margin-top: .6rem; }
+		a { color: inherit; }
+		hr { border: 0; border-top: 1px solid var(--line); margin: 1.5rem 0; }
+	</style>
+</head>
+<body>
+
+<h1>OIDC deep dive — test console
+	<span class="badge" th:if="${oidcEnabled}">OIDC enabled</span>
+	<span class="badge" th:unless="${oidcEnabled}">Basic-only — Keycloak not configured</span>
+</h1>
+<p class="sub">Pick an identity, pick how it proves itself, fire a request. Everything below is a
+	real HTTP call from your browser to this service — the status codes and headers are the actual ones.</p>
+
+<div class="grid">
+	<div class="panel">
+		<h2>1 · Who are you?</h2>
+		<label class="opt"><input type="radio" name="identity" value="" checked>
+			<b>nobody</b> <span class="tag">— send no credentials</span></label>
+		<label class="opt"><input type="radio" name="identity" value="alice">
+			<b>alice</b> <span class="tag">— group/role <code>maintainer</code></span></label>
+		<label class="opt"><input type="radio" name="identity" value="bob">
+			<b>bob</b> <span class="tag">— role <code>reporter</code>, not allow-listed</span></label>
+		<label class="opt"><input type="radio" name="identity" value="triage-bot">
+			<b>triage-bot</b> <span class="tag">— no role, allow-listed by name</span></label>
+		<div class="row" style="margin-top:.6rem">
+			<span class="tag">password</span>
+			<input type="text" id="password" value="password">
+		</div>
+	</div>
+
+	<div class="panel">
+		<h2>2 · How does it prove that?</h2>
+		<label class="opt"><input type="radio" name="mech" value="none" checked>
+			<b>No credentials</b> <span class="tag">— anonymous</span></label>
+		<label class="opt"><input type="radio" name="mech" value="basic">
+			<b>HTTP Basic</b> <span class="tag">— password, checked against LDAP</span></label>
+		<label class="opt" id="mechBearerLabel"><input type="radio" name="mech" value="bearer" id="mechBearer">
+			<b>Bearer token</b> <span class="tag">— signed JWT from Keycloak</span></label>
+		<div id="tokenBox" style="margin-top:.6rem" hidden>
+			<div class="row">
+				<button id="getToken">Get a token from Keycloak</button>
+				<span id="tokenState" class="tag">no token yet</span>
+			</div>
+			<div id="tokenClaims" class="hdr" hidden></div>
+		</div>
+		<p class="note" th:unless="${oidcEnabled}">Bearer is unavailable: no <code>JwtDecoder</code> bean
+			exists, because no issuer is configured. The app degrades to Basic-only rather than half-working.</p>
+	</div>
+</div>
+
+<div class="panel">
+	<h2>3 · What do you want to do?</h2>
+	<div class="row">
+		<button data-m="GET" data-p="/api/v1/issues">GET /api/v1/issues <span class="tag">public read</span></button>
+		<button data-m="GET" data-p="/api/v1/whoami">GET /api/v1/whoami <span class="tag">who am I?</span></button>
+		<button class="primary" data-m="POST" data-p="/api/v1/issues">POST /api/v1/issues <span class="tag">protected write</span></button>
+	</div>
+</div>
+
+<div class="panel">
+	<h2>Result</h2>
+	<div id="result"><span class="tag">Nothing sent yet.</span></div>
+</div>
+
+<hr>
+
+<div class="panel">
+	<h2>One click: the whole point of the project</h2>
+	<p style="margin-top:0">Runs the same protected write for all three identities, twice — once with a
+		password, once with a token. The claim is not that the calls succeed. It is that
+		<b>the two columns are identical</b>, because one authorization rule decides both and cannot
+		tell them apart.</p>
+	<div class="row">
+		<button class="primary" id="runMatrix" th:disabled="${!oidcEnabled}">Run the matrix</button>
+		<span id="matrixState" class="tag"></span>
+	</div>
+	<div id="matrix"></div>
+</div>
+
+<div class="panel" th:if="${oidcEnabled}">
+	<h2>Browser session (single sign-on)</h2>
+	<p style="margin-top:0" id="sessionState"><span class="tag">checking…</span></p>
+	<div class="row">
+		<button id="signIn">Sign in with Keycloak</button>
+		<button id="signOut">Sign out</button>
+		<a href="/ui/me"><button type="button">Open /ui/me</button></a>
+		<button id="probeSession">Call the API with only the session cookie</button>
+	</div>
+	<p class="note">The last button should return <b>401</b>: the API chain is stateless and ignores session
+		cookies by design, which is why machine clients use tokens.
+		<b>Use a private window for it.</b> Once you have typed a password into this origin, your browser caches
+		those credentials and re-attaches them to credentialed requests on its own — you will get 200, and the
+		only clue is <code>FACTOR_PASSWORD</code> in the body. The console flags that case for you rather than
+		letting it pass as a session working. If a password box pops up, press Escape; that is just
+		<code>WWW-Authenticate</code> doing its job.</p>
+</div>
+
+<p class="note">Identities live in both the LDAP directory and the Keycloak realm with the same names and
+	roles, so any identity can enter by any door and the answer must not change.</p>
+
+<script>
+(function () {
+	const $ = (s) => document.querySelector(s);
+	const state = { identity: '', mech: 'none', token: null };
+
+	const csrfToken = document.querySelector('meta[name="_csrf"]').content;
+	const csrfHeader = document.querySelector('meta[name="_csrf_header"]').content;
+
+	document.querySelectorAll('input[name=identity]').forEach((el) =>
+		el.addEventListener('change', () => { state.identity = el.value; state.token = null; renderToken(); }));
+	document.querySelectorAll('input[name=mech]').forEach((el) =>
+		el.addEventListener('change', () => { state.mech = el.value; $('#tokenBox').hidden = el.value !== 'bearer'; }));
+
+	const bearerEnabled = !$('#mechBearer').disabled && document.querySelector('.badge').textContent.trim() === 'OIDC enabled';
+	if (!bearerEnabled) {
+		$('#mechBearer').disabled = true;
+		$('#mechBearerLabel').classList.add('disabled');
+	}
+
+	// ---- credentials for the outgoing request -------------------------------
+	function authHeaders() {
+		if (state.mech === 'basic') {
+			if (!state.identity) return {};   // "nobody" + Basic is just anonymous
+			return { Authorization: 'Basic ' + btoa(state.identity + ':' + $('#password').value) };
+		}
+		if (state.mech === 'bearer' && state.token) {
+			return { Authorization: 'Bearer ' + state.token };
+		}
+		return {};
+	}
+
+	async function getToken(username) {
+		const headers = { 'Content-Type': 'application/json' };
+		if (csrfToken && csrfHeader) headers[csrfHeader] = csrfToken;
+		const res = await fetch('/console/token', {
+			method: 'POST', headers, credentials: 'same-origin',
+			body: JSON.stringify({ username, password: $('#password').value })
+		});
+		const data = await res.json().catch(() => ({}));
+		if (!res.ok) throw new Error(data.error || ('token request failed: ' + res.status));
+		return data.access_token;
+	}
+
+	function decodeJwt(token) {
+		try {
+			const p = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+			return JSON.parse(decodeURIComponent(escape(atob(p))));
+		} catch (e) { return null; }
+	}
+
+	function renderToken() {
+		if (!state.token) {
+			$('#tokenState').textContent = 'no token yet';
+			$('#tokenClaims').hidden = true;
+			return;
+		}
+		$('#tokenState').textContent = state.token.slice(0, 22) + '…';
+		const c = decodeJwt(state.token) || {};
+		$('#tokenClaims').hidden = false;
+		$('#tokenClaims').innerHTML =
+			'<b>preferred_username</b>: <code>' + (c.preferred_username || '—') + '</code><br>' +
+			'<b>roles</b>: <code>' + JSON.stringify(c.roles || null) + '</code><br>' +
+			'<b>sub</b>: <code>' + (c.sub || '—') + '</code> — the opaque id the app deliberately does <i>not</i> use as the principal name' +
+			'<br><span class="tag">Anyone can read these claims without the secret. The signature is what makes them trustworthy, not secrecy.</span>';
+	}
+
+	$('#getToken').addEventListener('click', async () => {
+		if (!state.identity) { $('#tokenState').textContent = 'pick an identity first'; return; }
+		$('#tokenState').textContent = 'requesting…';
+		try {
+			state.token = await getToken(state.identity);
+			renderToken();
+		} catch (e) {
+			state.token = null;
+			$('#tokenState').textContent = 'failed: ' + e.message;
+			$('#tokenClaims').hidden = true;
+		}
+	});
+
+	// ---- firing a request ----------------------------------------------------
+	async function send(method, path, opts) {
+		const headers = Object.assign({}, (opts && opts.headers) || authHeaders());
+		let body;
+		if (method === 'POST') {
+			headers['Content-Type'] = 'application/json';
+			body = JSON.stringify({ title: 'opened from the console at ' + new Date().toLocaleTimeString() });
+		}
+		const res = await fetch(path, {
+			method, headers, body,
+			credentials: (opts && opts.credentials) || 'omit'
+		});
+		return { status: res.status, challenge: res.headers.get('WWW-Authenticate'), text: await res.text() };
+	}
+
+	function cls(status) {
+		if (status >= 200 && status < 300) return 's2';
+		if (status === 403) return 's403';
+		if (status >= 400 && status < 500) return 's4';
+		return 's5';
+	}
+
+	function verdict(method, path, r) {
+		if (r.status === 200 && method === 'GET' && path.endsWith('/issues'))
+			return 'Reads are public. No credentials were needed, and none were checked.';
+		if (r.status === 201)
+			return 'Allowed. The identity is either allow-listed by name or carries an allow-listed authority.';
+		if (r.status === 401)
+			return 'Not authenticated: the server does not know who you are. Look at the challenge below — ' +
+			       'it lists every mechanism actually on offer.';
+		if (r.status === 403)
+			return 'Authenticated, and refused. The credentials were fine; this identity simply is not permitted. ' +
+			       'Note there is no challenge header — retrying will not help, and a well-behaved client stops here.';
+		if (r.status === 200) return 'OK.';
+		return 'Unexpected status.';
+	}
+
+	/** The identity the server actually acted on, if the body reports one. */
+	function identityIn(r) {
+		if (r.status !== 200) return null;
+		try {
+			const body = JSON.parse(r.text);
+			return (body.authenticationType && body.authorities) ? body : null;
+		} catch (e) { return null; }
+	}
+
+	/**
+	 * Browsers cache HTTP Basic credentials per origin and re-attach them to any
+	 * credentialed request, without asking and without telling you. That silently
+	 * turns "no credentials" and "session cookie only" into "password", and the
+	 * only visible trace is FACTOR_PASSWORD in the response.
+	 */
+	function credentialWarning(mode, r) {
+		const who = identityIn(r);
+		if (mode === 'probe') {
+			if (!who) return null;
+			const factor = (who.authorities.find((a) => a.indexOf('FACTOR_') === 0)) || 'a credential';
+			return '<b>This was not the session cookie.</b> The response says <code>' + who.authenticationType +
+				'</code> with <code>' + factor + '</code> — your browser silently re-attached credentials it had ' +
+				'cached for this origin. Authenticating by session would have produced ' +
+				'<code>OAuth2AuthenticationToken</code>, and the stateless API chain cannot produce that at all. ' +
+				'Open a <b>private window</b> (no credential cache), sign in with Keycloak there, and press this ' +
+				'button again — the honest answer is <b>401</b>.';
+		}
+		if (state.mech === 'none' && who) {
+			return '<b>No credentials were sent, yet the server knows you as <code>' + who.name + '</code>.</b> ' +
+				'Your browser attached cached HTTP Basic credentials. Test the anonymous case in a private window.';
+		}
+		return null;
+	}
+
+	function render(method, path, r, mode) {
+		let pretty = r.text;
+		try { pretty = JSON.stringify(JSON.parse(r.text), null, 2); } catch (e) { /* not json */ }
+		const warn = credentialWarning(mode, r);
+		const say = (mode === 'probe' && r.status === 401)
+			? 'Correct, and this is the point. The API chain is stateless: it never restores a session, so a ' +
+			  'cookie is not authentication there. Browser sessions log you into pages; machine clients carry tokens.'
+			: verdict(method, path, r);
+		$('#result').innerHTML =
+			'<div class="row"><span class="status ' + cls(r.status) + '">' + r.status + '</span>' +
+			'<code>' + method + ' ' + path + '</code></div>' +
+			(warn ? '<div class="warnbox">' + warn + '</div>' : '') +
+			'<p class="verdict">' + say + '</p>' +
+			'<div class="hdr"><b>WWW-Authenticate:</b> ' +
+				(r.challenge ? '<code>' + r.challenge.replace(/</g, '&lt;') + '</code>'
+				             : '<span class="tag">absent — correct for anything that is not a 401</span>') + '</div>' +
+			(pretty ? '<pre>' + pretty.replace(/</g, '&lt;') + '</pre>' : '');
+	}
+
+	document.querySelectorAll('button[data-m]').forEach((b) =>
+		b.addEventListener('click', async () => {
+			const method = b.dataset.m, path = b.dataset.p;
+			if (state.mech === 'bearer' && !state.token) {
+				$('#result').innerHTML = '<span class="tag">Get a token first (panel 2).</span>';
+				return;
+			}
+			$('#result').innerHTML = '<span class="tag">sending…</span>';
+			render(method, path, await send(method, path));
+		}));
+
+	// ---- the matrix ----------------------------------------------------------
+	$('#runMatrix').addEventListener('click', async () => {
+		const users = ['alice', 'bob', 'triage-bot'];
+		$('#matrixState').textContent = 'running…';
+		let rows = '', mismatch = false;
+		for (const u of users) {
+			const basic = await send('POST', '/api/v1/issues',
+				{ headers: { Authorization: 'Basic ' + btoa(u + ':' + $('#password').value) } });
+			let bearer = { status: '—' };
+			try {
+				const t = await getToken(u);
+				bearer = await send('POST', '/api/v1/issues', { headers: { Authorization: 'Bearer ' + t } });
+			} catch (e) { bearer = { status: 'n/a' }; }
+			const same = String(basic.status) === String(bearer.status);
+			if (!same) mismatch = true;
+			rows += '<tr><td><code>' + u + '</code></td>' +
+				'<td class="code ' + cls(basic.status) + '">' + basic.status + '</td>' +
+				'<td class="code ' + cls(bearer.status) + '">' + bearer.status + '</td>' +
+				'<td class="' + (same ? 'match">match' : 'differ">DIFFER') + '</td></tr>';
+		}
+		$('#matrix').innerHTML =
+			'<table><thead><tr><th>identity</th><th>HTTP Basic</th><th>Bearer JWT</th><th></th></tr></thead>' +
+			'<tbody>' + rows + '</tbody></table>' +
+			'<p class="verdict">' + (mismatch
+				? '<span class="differ">Columns diverged — authentication has leaked into authorization.</span>'
+				: '<span class="match">Every row matches.</span> One allow-list, two authentication mechanisms, ' +
+				  'and it never learned which was which.') + '</p>';
+		$('#matrixState').textContent = '';
+	});
+
+	// ---- browser session -----------------------------------------------------
+	const sessionState = $('#sessionState');
+	async function refreshSession() {
+		if (!sessionState) return;
+		try {
+			const res = await fetch('/console/session', { credentials: 'same-origin' });
+			const s = await res.json();
+			sessionState.innerHTML = s.signedIn
+				? 'Signed in as <code>' + s.name + '</code> · <code>' + s.authenticationType + '</code> · ' +
+				  'authorities <code>' + JSON.stringify(s.authorities) + '</code> · ' +
+				  (s.authorized ? '<span class="match">may write</span>' : '<span class="differ">writes return 403</span>')
+				: '<span class="tag">Not signed in.</span>';
+		} catch (e) { sessionState.innerHTML = '<span class="tag">could not read session</span>'; }
+	}
+	if (sessionState) {
+		$('#signIn').addEventListener('click', () => { location.href = '/oauth2/authorization/keycloak'; });
+		$('#signOut').addEventListener('click', () => {
+			const f = document.createElement('form');
+			f.method = 'POST'; f.action = '/logout';
+			if (csrfToken) {
+				const i = document.createElement('input');
+				i.type = 'hidden'; i.name = '_csrf'; i.value = csrfToken;
+				f.appendChild(i);
+			}
+			document.body.appendChild(f); f.submit();
+		});
+		$('#probeSession').addEventListener('click', async () => {
+			$('#result').innerHTML = '<span class="tag">sending with the session cookie…</span>';
+			render('GET', '/api/v1/whoami',
+				await send('GET', '/api/v1/whoami', { headers: {}, credentials: 'include' }), 'probe');
+			window.scrollTo({ top: $('#result').getBoundingClientRect().top + window.scrollY - 80, behavior: 'smooth' });
+		});
+		refreshSession();
+	}
+})();
+</script>
+</body>
+</html>
